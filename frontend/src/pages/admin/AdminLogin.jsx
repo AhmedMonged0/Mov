@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { ShieldCheck, Lock, Key, ArrowRight, Eye, EyeOff, AlertCircle } from 'lucide-react';
 import { useAdminAuth } from '../../context/AdminAuthContext';
+import { ADMIN_PORTAL_PATH } from '../../services/adminSession';
 import '../../styles/AdminDashboard.css';
 
 export default function AdminLogin() {
@@ -14,9 +15,20 @@ export default function AdminLogin() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const from = location.state?.from?.pathname || '/admin';
+  const from = location.state?.from?.pathname || ADMIN_PORTAL_PATH;
 
-  const handleSubmit = (e) => {
+  // Prevent search engines from indexing admin login portal
+  useEffect(() => {
+    const meta = document.createElement('meta');
+    meta.name = 'robots';
+    meta.content = 'noindex, nofollow';
+    document.head.appendChild(meta);
+    return () => {
+      if (meta.parentNode) meta.parentNode.removeChild(meta);
+    };
+  }, []);
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
 
@@ -26,15 +38,13 @@ export default function AdminLogin() {
     }
 
     setLoading(true);
-    setTimeout(() => {
-      const res = loginAdmin(secret);
-      setLoading(false);
-      if (res.success) {
-        navigate(from, { replace: true });
-      } else {
-        setError(res.message || 'رمز الدخول غير صالح');
-      }
-    }, 350);
+    const res = await loginAdmin(secret);
+    setLoading(false);
+    if (res.success) {
+      navigate(from, { replace: true });
+    } else {
+      setError(res.message || 'رمز الدخول غير صالح');
+    }
   };
 
   return (

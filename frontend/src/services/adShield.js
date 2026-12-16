@@ -6,6 +6,7 @@
 
 import { API_ENDPOINT } from './analyticsTracker';
 import { isVipActive, subscribeToVip } from './vipService';
+import { isAdminPath, getAdminAuthHeaders } from './adminSession';
 
 const AD_SETTINGS_KEY = 'movora_ad_settings_v2';
 
@@ -64,7 +65,7 @@ export async function saveAdSettingsToCloud(newSettings) {
   try {
     const res = await fetch(API_ENDPOINT, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAdminAuthHeaders(),
       body: JSON.stringify({
         action: 'update_ads',
         adSettings: merged
@@ -136,7 +137,7 @@ export function applyAdSettings(settings) {
   if (typeof document === 'undefined') return;
 
   // Never show ads in admin dashboard or login page!
-  if (typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')) {
+  if (typeof window !== 'undefined' && isAdminPath(window.location.pathname)) {
     purgeAdminAds();
     return;
   }
@@ -154,7 +155,7 @@ export function initAdShield() {
   isShieldInitialized = true;
 
   const checkIsVip = () => isVipActive() || !!window.__MOVORA_IS_VIP;
-  const checkIsAdmin = () => window.location.pathname.startsWith('/admin');
+  const checkIsAdmin = () => isAdminPath();
 
   // If on admin route or user is VIP, purge immediately
   if (checkIsAdmin() || checkIsVip()) {

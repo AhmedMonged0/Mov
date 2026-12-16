@@ -4,6 +4,7 @@
 // ==========================================================================
 
 import { API_ENDPOINT, VERCEL_BLOB_URL } from './analyticsTracker';
+import { getAdminAuthHeaders } from './adminSession';
 
 const CUSTOM_MOVIES_CACHE_KEY = 'movora_custom_movies_v1';
 const CUSTOM_MOVIES_EVENT = 'movora_custom_movies_changed';
@@ -187,7 +188,7 @@ export async function upsertCustomMovie(payload) {
   try {
     const res = await fetch(API_ENDPOINT, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAdminAuthHeaders(),
       body: JSON.stringify({
         action: 'upsert_custom_movie',
         ...payload
@@ -211,7 +212,7 @@ export async function deleteCustomMovie(idOrTmdbId) {
   try {
     const res = await fetch(API_ENDPOINT, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAdminAuthHeaders(),
       body: JSON.stringify({
         action: 'delete_custom_movie',
         id: idOrTmdbId,

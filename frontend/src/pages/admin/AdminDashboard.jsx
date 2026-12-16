@@ -271,11 +271,22 @@ export default function AdminDashboard() {
     };
   }, [refreshData]);
 
+  // Prevent search engines from indexing hidden admin dashboard
+  useEffect(() => {
+    const meta = document.createElement('meta');
+    meta.name = 'robots';
+    meta.content = 'noindex, nofollow';
+    document.head.appendChild(meta);
+    return () => {
+      if (meta.parentNode) meta.parentNode.removeChild(meta);
+    };
+  }, []);
+
   // Handle password change
-  const handlePasswordSubmit = (e) => {
+  const handlePasswordSubmit = async (e) => {
     e.preventDefault();
     setPwdFeedback(null);
-    const res = changeAdminSecret(oldSecret, newSecret);
+    const res = await changeAdminSecret(oldSecret, newSecret);
     setPwdFeedback(res);
     if (res.success) {
       setOldSecret('');

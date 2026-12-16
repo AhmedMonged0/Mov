@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useLocation, Navigate } from 'react-router-dom';
 import { Analytics } from '@vercel/analytics/react';
 import MainLayout from './layouts/MainLayout';
 import Home from './pages/Home';
@@ -14,6 +14,7 @@ import ErrorBoundary from './components/shared/ErrorBoundary';
 import { AdminAuthProvider, AdminProtectedRoute } from './context/AdminAuthContext';
 import { trackPageView } from './services/analyticsTracker';
 import { initAdShield } from './services/adShield';
+import { ADMIN_PORTAL_PATH, ADMIN_LOGIN_PATH, isAdminPath } from './services/adminSession';
 
 // Initialize AdShield (blocks offensive third-party popups & secures admin area)
 if (typeof window !== 'undefined') {
@@ -26,7 +27,7 @@ function AnalyticsListener() {
 
   useEffect(() => {
     // Only track public user routes, exclude admin panel routes from public visitor stats
-    if (!location.pathname.startsWith('/admin')) {
+    if (!isAdminPath(location.pathname) && !location.pathname.startsWith('/admin')) {
       trackPageView(location.pathname);
     }
   }, [location.pathname]);
@@ -52,10 +53,14 @@ function App() {
             <Route path="search" element={<SearchResults />} />
           </Route>
 
-          {/* Private Admin Dashboard Routes */}
-          <Route path="/admin/login" element={<AdminLogin />} />
+          {/* Public decoy redirect: /admin routes silently redirect home */}
+          <Route path="/admin" element={<Navigate to="/" replace />} />
+          <Route path="/admin/*" element={<Navigate to="/" replace />} />
+
+          {/* Hidden Private Admin Portal Routes */}
+          <Route path={ADMIN_LOGIN_PATH} element={<AdminLogin />} />
           <Route 
-            path="/admin" 
+            path={ADMIN_PORTAL_PATH} 
             element={
               <AdminProtectedRoute>
                 <AdminDashboard />

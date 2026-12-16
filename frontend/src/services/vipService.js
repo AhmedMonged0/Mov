@@ -4,6 +4,7 @@
 // ==========================================================================
 
 import { API_ENDPOINT, getVisitorId } from './analyticsTracker';
+import { getAdminAuthHeaders } from './adminSession';
 
 const VIP_STORAGE_KEY = 'movora_vip_membership_v1';
 const VIP_CHANGE_EVENT = 'movora_vip_changed';
@@ -517,7 +518,7 @@ export async function cancelVipCode(codeId, codeStr) {
   try {
     const res = await fetch(API_ENDPOINT, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAdminAuthHeaders(),
       body: JSON.stringify({
         action: 'cancel_vip_code',
         codeId,
@@ -547,7 +548,7 @@ export async function fetchVipCodes() {
   try {
     const res = await fetch(API_ENDPOINT, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAdminAuthHeaders(),
       body: JSON.stringify({ action: 'get_vip_codes' })
     });
 
@@ -579,7 +580,7 @@ export async function createVipCode({ code, durationDays = 30, planName, note = 
 
     const res = await fetch(API_ENDPOINT, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAdminAuthHeaders(),
       body: JSON.stringify({
         action: 'create_vip_code',
         code: cleanCode,
@@ -607,7 +608,7 @@ export async function deleteVipCode(codeId, codeStr) {
   try {
     const res = await fetch(API_ENDPOINT, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAdminAuthHeaders(),
       body: JSON.stringify({
         action: 'delete_vip_code',
         codeId,

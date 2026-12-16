@@ -4,6 +4,8 @@
 // Zero user configuration required!
 // ==========================================================================
 
+import { getAdminAuthHeaders } from './adminSession';
+
 const STORAGE_KEY = 'movora_real_analytics_v6';
 const VISITOR_KEY = 'movora_visitor_id';
 const SESSION_KEY = 'movora_session_id';
@@ -441,7 +443,7 @@ export async function resetAnalyticsData() {
   try {
     await fetch(API_ENDPOINT, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAdminAuthHeaders(),
       body: JSON.stringify({ action: 'reset' }),
     });
   } catch (e) {
@@ -531,7 +533,7 @@ export async function deleteMovieRequest(requestId) {
   try {
     const res = await fetch(API_ENDPOINT, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAdminAuthHeaders(),
       body: JSON.stringify({
         action: 'delete_movie_request',
         requestId
@@ -564,7 +566,7 @@ export async function toggleMovieRequestStatus(requestId) {
   try {
     const res = await fetch(API_ENDPOINT, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAdminAuthHeaders(),
       body: JSON.stringify({
         action: 'toggle_movie_request_status',
         requestId

@@ -5,6 +5,9 @@ const BLOB_URL = 'https://gbawmvigpohlszyw.public.blob.vercel-storage.com/analyt
 const BLOB_PATH = 'analytics/traffic.json';
 
 const GIFT_SECRET = process.env.BLOB_READ_WRITE_TOKEN || 'movora_super_secret_gift_key_2026_x89f';
+const ADMIN_FALLBACK_PASSWORD = process.env.ADMIN_SECRET || 'Ahmed@678599';
+const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
+const failedAdminLogins = new Map(); // IP -> { count, lockedUntil }
 
 function signGiftPayload(payload) {
   const data = JSON.stringify(payload);
@@ -22,6 +25,46 @@ function verifyGiftPayload(token) {
   } catch {
     return null;
   }
+}
+
+function hashAdminPassword(password) {
+  return crypto.scryptSync(String(password), `movora_adm_salt:${GIFT_SECRET}`, 32).toString('hex');
+}
+
+function verifyAdminPassword(enteredPassword, storedHash) {
+  const candidate = String(enteredPassword || '').trim();
+  if (!candidate) return false;
+  const expectedHashHex = storedHash || hashAdminPassword(ADMIN_FALLBACK_PASSWORD);
+  const actualHashHex = hashAdminPassword(candidate);
+  const a = Buffer.from(actualHashHex, 'hex');
+  const b = Buffer.from(expectedHashHex, 'hex');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+function extractAdminToken(req, body = {}) {
+  const authHeader = req.headers['authorization'] || '';
+  if (authHeader.toLowerCase().startsWith('bearer ')) {
+    return authHeader.slice(7).trim();
+  }
+  if (req.headers['x-admin-token']) {
+    return String(req.headers['x-admin-token']).trim();
+  }
+  return String(body.adminToken || '').trim();
+}
+
+function verifyAdminToken(token) {
+  if (!token) return null;
+  const payload = verifyGiftPayload(token);
+  if (!payload || payload.type !== 'admin_session' || payload.role !== 'admin') return null;
+  if (!payload.exp || Date.now() > payload.exp) return null;
+  return payload;
+}
+
+function getClientIp(req) {
+  const fwd = req.headers['x-forwarded-for'];
+  if (fwd) return String(fwd).split(',')[0].trim();
+  return req.headers['x-real-ip'] || req.socket?.remoteAddress || 'unknown';
 }
 
 const DAYS_ORDER = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
@@ -188,7 +231,7 @@ export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,POST,PUT');
   res.setHeader(
     'Access-Control-Allow-Headers',
-    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version'
+    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization, x-admin-token'
   );
   res.setHeader('Access-Control-Expose-Headers', 'X-Server-Time, Date');
   res.setHeader('X-Server-Time', String(Date.now()));
@@ -230,11 +273,17 @@ export default async function handler(req, res) {
     return createEmptyAnalytics();
   }
 
-  // 2. GET: Return current global data
+  // 2. GET: Return current global data (sanitize sensitive admin fields for public callers)
   if (req.method === 'GET') {
     const data = await getCurrentData();
+    const adminSess = verifyAdminToken(extractAdminToken(req));
+    const safeData = { ...data };
+    delete safeData.adminPassHash;
+    if (!adminSess) {
+      delete safeData.vipCodes;
+    }
     res.setHeader('Cache-Control', 'no-store, max-age=0, must-revalidate');
-    return res.status(200).json(data);
+    return res.status(200).json(safeData);
   }
 
   // 3. POST: Record event or update
@@ -252,6 +301,12 @@ export default async function handler(req, res) {
       // FAST-PATH 1: Synchronize server clock (ultra-lightweight, 0 DB/Blob overhead)
       if (action === 'server_time') {
         return res.status(200).json({ success: true, serverTime: now });
+      }
+
+      // FAST-PATH 1B: Verify existing admin HMAC session token
+      if (action === 'admin_verify_session') {
+        const sess = verifyAdminToken(extractAdminToken(req, body));
+        return res.status(200).json({ valid: !!sess, expiresAt: sess?.exp || null });
       }
 
       // FAST-PATH 2: Secure Gift Token Initialization (Anti-Tampering Cryptographic Token)
@@ -320,6 +375,89 @@ export default async function handler(req, res) {
       const current = await getCurrentData();
       const today = getArabicDayName();
 
+      // ADMIN AUTHENTICATION (Server-Side Password Verification + Rate Limit)
+      if (action === 'admin_login') {
+        const ip = getClientIp(req);
+        const attempt = failedAdminLogins.get(ip);
+        if (attempt && attempt.lockedUntil && now < attempt.lockedUntil) {
+          const minsLeft = Math.ceil((attempt.lockedUntil - now) / 60000);
+          return res.status(429).json({
+            success: false,
+            error: `تم حظر محاولات الدخول مؤقتاً بسبب تكرار الأخطاء. حاول بعد ${minsLeft} دقيقة.`
+          });
+        }
+
+        const entered = body.password || '';
+        const isValid = verifyAdminPassword(entered, current.adminPassHash);
+        if (!isValid) {
+          const prevCount = attempt && (!attempt.lockedUntil || now >= attempt.lockedUntil) ? attempt.count : 0;
+          const nextCount = prevCount + 1;
+          const lockedUntil = nextCount >= 5 ? now + (15 * 60 * 1000) : null;
+          failedAdminLogins.set(ip, { count: nextCount, lockedUntil });
+          const remaining = Math.max(0, 5 - nextCount);
+          return res.status(401).json({
+            success: false,
+            error: lockedUntil
+              ? 'تم حظر IP مؤقتاً لمدة 15 دقيقة بعد 5 محاولات خاطئة.'
+              : `كلمة المرور غير صحيحة (متبقي ${remaining} محاولات).`
+          });
+        }
+
+        failedAdminLogins.delete(ip);
+        const exp = now + ADMIN_SESSION_TTL_MS;
+        const adminToken = signGiftPayload({ type: 'admin_session', role: 'admin', iat: now, exp });
+        return res.status(200).json({ success: true, adminToken, expiresAt: exp });
+      }
+
+      // Enforce Admin Session Token for ALL protected admin actions
+      const PROTECTED_ADMIN_ACTIONS = new Set([
+        'reset',
+        'update_ads',
+        'delete_movie_request',
+        'toggle_movie_request_status',
+        'get_vip_codes',
+        'create_vip_code',
+        'delete_vip_code',
+        'cancel_vip_code',
+        'upsert_custom_movie',
+        'delete_custom_movie',
+        'admin_change_password'
+      ]);
+
+      if (PROTECTED_ADMIN_ACTIONS.has(action)) {
+        const adminSess = verifyAdminToken(extractAdminToken(req, body));
+        if (!adminSess) {
+          return res.status(401).json({
+            success: false,
+            error: 'غير مصرح: جلسة الأدمن غير صالحة أو منتهية الصلاحية.'
+          });
+        }
+      }
+
+      // Change Admin Password (Stored as scrypt hash in Cloud)
+      if (action === 'admin_change_password') {
+        const oldPassword = String(body.oldPassword || '').trim();
+        const newPassword = String(body.newPassword || '').trim();
+        if (!verifyAdminPassword(oldPassword, current.adminPassHash)) {
+          return res.status(400).json({ success: false, error: 'كلمة المرور الحالية غير صحيحة' });
+        }
+        if (newPassword.length < 6) {
+          return res.status(400).json({ success: false, error: 'يجب أن تتكون كلمة المرور الجديدة من 6 خانات على الأقل' });
+        }
+        current.adminPassHash = hashAdminPassword(newPassword);
+        current.lastUpdated = now;
+        await put(BLOB_PATH, JSON.stringify(current), {
+          access: 'public',
+          token: process.env.BLOB_READ_WRITE_TOKEN,
+          addRandomSuffix: false,
+          allowOverwrite: true,
+          cacheControlMaxAge: 0
+        });
+        const exp = now + ADMIN_SESSION_TTL_MS;
+        const adminToken = signGiftPayload({ type: 'admin_session', role: 'admin', iat: now, exp });
+        return res.status(200).json({ success: true, message: 'تم تحديث كلمة المرور بنجاح وحفظها سحابياً', adminToken });
+      }
+
       const {
         path,
         movie,
@@ -348,9 +486,13 @@ export default async function handler(req, res) {
         else clientBrowser = clientBrowser || 'Chrome';
       }
 
-      // Handle Admin Reset
+      // Handle Admin Reset (preserve admin password, VIP codes, custom movies, and ad settings)
       if (action === 'reset') {
         const empty = createEmptyAnalytics();
+        if (current.adminPassHash) empty.adminPassHash = current.adminPassHash;
+        if (Array.isArray(current.vipCodes)) empty.vipCodes = current.vipCodes;
+        if (Array.isArray(current.customMovies)) empty.customMovies = current.customMovies;
+        if (current.adSettings) empty.adSettings = current.adSettings;
         await put(BLOB_PATH, JSON.stringify(empty), {
           access: 'public',
           token: process.env.BLOB_READ_WRITE_TOKEN,
@@ -358,7 +500,9 @@ export default async function handler(req, res) {
           allowOverwrite: true,
           cacheControlMaxAge: 0
         });
-        return res.status(200).json(empty);
+        const safeEmpty = { ...empty };
+        delete safeEmpty.adminPassHash;
+        return res.status(200).json(safeEmpty);
       }
 
       // Handle Ad Settings Update
