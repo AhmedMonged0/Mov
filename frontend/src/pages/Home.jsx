@@ -12,6 +12,11 @@ import {
   searchMovies, 
   fetchMoviesByGenre 
 } from '../services/tmdb';
+import { 
+  getPinnedCustomMovies, 
+  fetchCustomMovies, 
+  subscribeToCustomMovies 
+} from '../services/customMoviesService';
 import '../styles/Home.css';
 
 const GENRES = [
@@ -51,8 +56,18 @@ export default function Home() {
   // Video Player Modal State
   const [selectedMovie, setSelectedMovie] = useState(null);
   const [initialPlayerServer, setInitialPlayerServer] = useState('primary');
+  const [pinnedMovies, setPinnedMovies] = useState(() => getPinnedCustomMovies());
 
   const debounceTimerRef = useRef(null);
+
+  useEffect(() => {
+    fetchCustomMovies().then((list) => {
+      setPinnedMovies(getPinnedCustomMovies(list));
+    });
+    return subscribeToCustomMovies((list) => {
+      setPinnedMovies(getPinnedCustomMovies(list));
+    });
+  }, []);
 
   // 1. Fetch Dynamic Hero Movies (Trending Worldwide)
   const loadHeroMovies = useCallback(async () => {
@@ -261,12 +276,19 @@ export default function Home() {
     setSelectedMovie(movie);
   };
 
+  const mergedHeroMovies = React.useMemo(() => {
+    const base = heroMovies.length > 0 ? heroMovies : movies;
+    if (!pinnedMovies || pinnedMovies.length === 0) return base;
+    const pinnedIds = new Set(pinnedMovies.map(m => String(m.id)));
+    return [...pinnedMovies, ...base.filter(m => !pinnedIds.has(String(m.id)))];
+  }, [pinnedMovies, heroMovies, movies]);
+
   return (
     <div className="home-page" dir="rtl">
       {/* Dynamic Rotating Hero Spotlight Showcase */}
       {!activeSearchTerm && (
         <Hero 
-          movies={heroMovies.length > 0 ? heroMovies : movies}
+          movies={mergedHeroMovies}
           onWatchClick={(movie) => handleWatchMovie(movie, 'primary')}
           onTrailerClick={(movie) => handleWatchMovie(movie, 'trailer')}
         />
@@ -313,6 +335,29 @@ export default function Home() {
             <div className="feature-item">
               <span className="feature-dot purple" />
               <span className="feature-text"><strong>ترجمة عربية مدمجة:</strong> وصوت إنجليزي أصلي لكافة الأعمال</span>
+            </div>
+          </div>
+        )}
+
+        {/* Exclusive Admin-Pinned Releases Showcase */}
+        {!activeSearchTerm && selectedGenre === 'all' && pinnedMovies.length > 0 && (
+          <div style={{ marginBottom: '34px' }}>
+            <div className="section-head" style={{ marginBottom: '16px' }}>
+              <div>
+                <span className="section-kicker" style={{ color: '#facc15' }}>MOVORA EXCLUSIVE RELEASES</span>
+                <h2 className="section-title-highlight">
+                  حصرياً على موفورا 🔥 <span style={{ fontSize: '14px', color: '#facc15', fontWeight: 700 }}>(سيرفرات خاصة فائقة السرعة)</span>
+                </h2>
+              </div>
+            </div>
+            <div className="movie-grid">
+              {pinnedMovies.map(movie => (
+                <MovieCard 
+                  key={`exclusive-${movie.id}`} 
+                  movie={movie} 
+                  onMovieClick={(m) => handleWatchMovie(m, 'primary')} 
+                />
+              ))}
             </div>
           </div>
         )}

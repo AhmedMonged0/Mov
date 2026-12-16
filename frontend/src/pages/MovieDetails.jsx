@@ -11,20 +11,47 @@ import { updatePageSEO, resetPageSEO } from '../services/seoHelper';
 import AdBannerSlot from '../components/shared/AdBannerSlot';
 import VipModal from '../components/shared/VipModal';
 import { getVipStatus, subscribeToVip } from '../services/vipService';
+import { 
+  getCustomServersForMovie, 
+  fetchCustomMovies, 
+  subscribeToCustomMovies, 
+  isDirectVideoUrl 
+} from '../services/customMoviesService';
 import '../styles/Details.css';
 
 export default function MovieDetails() {
   const { id } = useParams();
+  const cleanMovieId = id ? id.split('-')[0] : '';
   const [movie, setMovie] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [currentServer, setCurrentServer] = useState('multiembed'); // Default to Arabic Subtitles Server
+  const [customServers, setCustomServers] = useState(() => getCustomServersForMovie(cleanMovieId));
+  const [currentServer, setCurrentServer] = useState(() => {
+    const initialCustom = getCustomServersForMovie(cleanMovieId);
+    return initialCustom.length > 0 ? initialCustom[0].id : 'multiembed';
+  });
+  const hasManualSwitchRef = React.useRef(false);
   const [trailerKey, setTrailerKey] = useState(null);
   const [imgError, setImgError] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [showVipModal, setShowVipModal] = useState(false);
   const [vipStatus, setVipStatus] = useState(() => getVipStatus());
+
+  useEffect(() => {
+    if (!cleanMovieId) return;
+    hasManualSwitchRef.current = false;
+    const syncServers = (list) => {
+      const next = getCustomServersForMovie(cleanMovieId, list);
+      setCustomServers(next);
+      if (!hasManualSwitchRef.current && next.length > 0) {
+        setCurrentServer(next[0].id);
+      }
+    };
+    syncServers();
+    fetchCustomMovies().then(syncServers);
+    return subscribeToCustomMovies(syncServers);
+  }, [cleanMovieId]);
 
   useEffect(() => {
     const unsub = subscribeToVip((status) => {
@@ -190,8 +217,9 @@ export default function MovieDetails() {
   const minutes = movie.runtime ? movie.runtime % 60 : 0;
   const runtimeStr = movie.runtime ? `${hours > 0 ? `${hours} س ` : ''}${minutes} د` : null;
 
-  // Streaming sources with Arabic subtitles as primary default & fallback servers
+  // Streaming sources: custom exclusive servers first, then automatic embeds
   const MOVIE_SERVERS = [
+    ...customServers,
     {
       id: 'multiembed',
       name: 'سيرفر 1 (ترجمة عربي تلقائية) 🇪🇬',
@@ -235,8 +263,14 @@ export default function MovieDetails() {
   const currentServerObj = MOVIE_SERVERS.find(s => s.id === currentServer) || MOVIE_SERVERS[0];
   const playerSrc = currentServerObj.url;
 
+  const handleSelectServer = (srvId) => {
+    hasManualSwitchRef.current = true;
+    setCurrentServer(srvId);
+  };
+
   // Quick switch to next server if current provider shows "We couldn't find this content" or fails
   const handleNextServer = () => {
+    hasManualSwitchRef.current = true;
     const streamServers = MOVIE_SERVERS.filter(s => s.id !== 'trailer');
     const currentIndex = streamServers.findIndex(s => s.id === currentServer);
     const nextIndex = (currentIndex + 1) % streamServers.length;
@@ -264,8 +298,9 @@ export default function MovieDetails() {
                 <button 
                   key={srv.id}
                   className={currentServer === srv.id ? 'active' : ''} 
-                  onClick={() => setCurrentServer(srv.id)}
+                  onClick={() => handleSelectServer(srv.id)}
                   title={srv.title}
+                  style={srv.isExclusive && currentServer !== srv.id ? { borderColor: 'rgba(250, 204, 21, 0.45)', color: '#facc15' } : undefined}
                 >
                   {srv.name}
                 </button>
@@ -313,13 +348,24 @@ export default function MovieDetails() {
             </div>
           </div>
           <div className="iframe-wrapper">
-            <iframe
-              key={currentServer}
-              src={playerSrc}
-              title={title}
-              allowFullScreen
-              allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
-            />
+            {isDirectVideoUrl(playerSrc) ? (
+              <video
+                key={currentServer}
+                src={playerSrc}
+                controls
+                autoPlay
+                playsInline
+                style={{ width: '100%', height: '100%', background: '#000' }}
+              />
+            ) : (
+              <iframe
+                key={currentServer}
+                src={playerSrc}
+                title={title}
+                allowFullScreen
+                allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
+              />
+            )}
           </div>
 
           {/* Smart Server Switcher & Arabic Subtitles Guidance Banner */}

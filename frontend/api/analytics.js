@@ -26,6 +26,40 @@ function verifyGiftPayload(token) {
 
 const DAYS_ORDER = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
 
+function createDefaultCustomMovies() {
+  return [
+    {
+      id: 'cm_avengers_doomsday',
+      tmdbId: '1003596',
+      title: 'أفنجرز: ظهور دكتور دووم',
+      originalTitle: 'Avengers: Doomsday',
+      posterPath: '/vWHqv3l0QiOnqAbVfDcPwIDnPcO.jpg',
+      backdropPath: '/tXNt66khUBZcusc22INKCeGRr4l.jpg',
+      releaseDate: '2026-12-16',
+      voteAverage: 8.8,
+      overview: 'مشاهدة فيلم أفنجرز الجديد Avengers: Doomsday (2026) بجودة عالية وسيرفر موفورا الحصري.',
+      quality: 'حصري 🔥',
+      pinToHome: true,
+      servers: [
+        {
+          id: 'movora_exclusive_1',
+          name: 'سيرفر موفورا الحصري ⚡',
+          url: 'https://byseraguci.com/e/5iei6c54fc4n',
+          isExclusive: true
+        }
+      ],
+      createdAt: 1797445950000
+    }
+  ];
+}
+
+function extractEmbedUrl(input = '') {
+  const str = String(input || '').trim();
+  if (!str) return '';
+  const match = str.match(/src=["']([^"']+)["']/i);
+  return match && match[1] ? match[1].trim() : str;
+}
+
 function getArabicDayName(date = new Date()) {
   const days = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
   return days[date.getDay()];
@@ -53,6 +87,7 @@ function createEmptyAnalytics() {
     },
     movieRequests: [],
     vipCodes: [],
+    customMovies: createDefaultCustomMovies(),
     lastUpdated: Date.now()
   };
 }
@@ -130,6 +165,11 @@ function autoHealAnalytics(data) {
   // Ensure vipCodes exists
   if (!Array.isArray(data.vipCodes)) {
     data.vipCodes = [];
+  }
+
+  // Ensure customMovies exists (seed default exclusive movie only on first initialization)
+  if (!Array.isArray(data.customMovies)) {
+    data.customMovies = createDefaultCustomMovies();
   }
 
   return data;
@@ -611,6 +651,118 @@ export default async function handler(req, res) {
           }
         }
         return res.status(404).json({ error: 'الكود غير موجود' });
+      }
+
+      // =============================================================
+      // CUSTOM EXCLUSIVE MOVIES & PRIVATE SERVERS MANAGEMENT
+      // =============================================================
+
+      // 1. Get All Custom Movies
+      if (action === 'get_custom_movies') {
+        return res.status(200).json({
+          success: true,
+          customMovies: Array.isArray(current.customMovies) ? current.customMovies : []
+        });
+      }
+
+      // 2. Add or Update Custom Movie & Its Private Servers
+      if (action === 'upsert_custom_movie') {
+        const rawTmdbId = String(body.tmdbId || '').trim();
+        if (!rawTmdbId) {
+          return res.status(400).json({ error: 'معرف الفيلم (TMDB ID) مطلوب' });
+        }
+
+        const rawServers = Array.isArray(body.servers) ? body.servers : [];
+        const cleanServers = rawServers
+          .map((srv, idx) => {
+            const cleanUrl = extractEmbedUrl(srv.url || '');
+            if (!cleanUrl) return null;
+            return {
+              id: srv.id || `custom_srv_${idx + 1}_${now.toString(36)}`,
+              name: (srv.name || `سيرفر موفورا الخاص ${idx + 1} ⚡`).trim(),
+              url: cleanUrl,
+              isExclusive: true
+            };
+          })
+          .filter(Boolean);
+
+        if (cleanServers.length === 0) {
+          return res.status(400).json({ error: 'يرجى إضافة رابط سيرفر أو كود iframe واحد على الأقل' });
+        }
+
+        if (!Array.isArray(current.customMovies)) current.customMovies = [];
+
+        const existingIndex = current.customMovies.findIndex(
+          m => String(m.tmdbId) === rawTmdbId || (body.id && m.id === body.id)
+        );
+
+        const movieEntry = {
+          id: existingIndex > -1 ? current.customMovies[existingIndex].id : ('cm_' + now.toString(36) + Math.random().toString(36).substring(2, 5)),
+          tmdbId: rawTmdbId,
+          title: (body.title || '').trim() || 'فيلم حصري',
+          originalTitle: (body.originalTitle || '').trim(),
+          posterPath: (body.posterPath || '').trim(),
+          backdropPath: (body.backdropPath || '').trim(),
+          releaseDate: (body.releaseDate || '').trim(),
+          voteAverage: Number(body.voteAverage) || 8.0,
+          overview: (body.overview || '').trim(),
+          quality: (body.quality || 'حصري 🔥').trim(),
+          pinToHome: body.pinToHome !== false,
+          servers: cleanServers,
+          createdAt: existingIndex > -1 ? current.customMovies[existingIndex].createdAt : now,
+          updatedAt: now
+        };
+
+        if (existingIndex > -1) {
+          current.customMovies[existingIndex] = movieEntry;
+        } else {
+          current.customMovies.unshift(movieEntry);
+        }
+
+        current.lastUpdated = now;
+        await put(BLOB_PATH, JSON.stringify(current), {
+          access: 'public',
+          token: process.env.BLOB_READ_WRITE_TOKEN,
+          addRandomSuffix: false,
+          allowOverwrite: true,
+          cacheControlMaxAge: 0
+        });
+
+        return res.status(200).json({
+          success: true,
+          movie: movieEntry,
+          customMovies: current.customMovies
+        });
+      }
+
+      // 3. Delete Custom Movie
+      if (action === 'delete_custom_movie') {
+        const targetId = String(body.id || '').trim();
+        const targetTmdbId = String(body.tmdbId || '').trim();
+        if (!targetId && !targetTmdbId) {
+          return res.status(400).json({ error: 'معرف الفيلم مطلوب للحذف' });
+        }
+
+        if (!Array.isArray(current.customMovies)) current.customMovies = [];
+        current.customMovies = current.customMovies.filter(m => {
+          if (targetId && m.id === targetId) return false;
+          if (targetTmdbId && String(m.tmdbId) === targetTmdbId) return false;
+          return true;
+        });
+
+        current.lastUpdated = now;
+        await put(BLOB_PATH, JSON.stringify(current), {
+          access: 'public',
+          token: process.env.BLOB_READ_WRITE_TOKEN,
+          addRandomSuffix: false,
+          allowOverwrite: true,
+          cacheControlMaxAge: 0
+        });
+
+        return res.status(200).json({
+          success: true,
+          customMovies: current.customMovies
+        });
       }
 
 

@@ -42,12 +42,14 @@ import {
   Check,
   Layers,
   Share2,
-  Video
+  Video,
+  Server
 } from 'lucide-react';
 import { useAdminAuth } from '../../context/AdminAuthContext';
 import { getAdSettings, saveAdSettingsToCloud, extractVerificationCode, purgeAdminAds } from '../../services/adShield';
 import TelegramPublisherModal from '../../components/admin/TelegramPublisherModal';
 import FacebookPublisherModal from '../../components/admin/FacebookPublisherModal';
+import CustomMoviesManager from '../../components/admin/CustomMoviesManager';
 import { fetchVipCodes, createVipCode, deleteVipCode, cancelVipCode, generateRandomCodePrefix } from '../../services/vipService';
 import { 
   loadAnalytics, 
@@ -506,6 +508,15 @@ export default function AdminDashboard() {
               {(data.movieRequests || []).filter(r => r.status !== 'fulfilled').length} انتظار
             </span>
           )}
+        </button>
+
+        <button 
+          type="button"
+          className={`admin-tab-item tab-custom ${activeTab === 'custom_movies' ? 'active' : ''}`}
+          onClick={() => setActiveTab('custom_movies')}
+        >
+          <Server size={16} />
+          <span>سيرفرات خاصة وحصري 🎬⚡</span>
         </button>
 
         <button 
@@ -1989,6 +2000,11 @@ export default function AdminDashboard() {
           </p>
         </div>
       </div>
+    )}
+
+    {/* ================= SECTION 7: CUSTOM EXCLUSIVE MOVIES & SERVERS ================= */}
+    {(activeTab === 'custom_movies' || activeTab === 'all') && (
+      <CustomMoviesManager />
     )}
   </main>
 

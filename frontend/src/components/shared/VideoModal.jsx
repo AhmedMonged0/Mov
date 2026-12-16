@@ -3,14 +3,42 @@ import { X, Server, Film, Play, Star, ShieldCheck, Languages, Crown, RotateCcw }
 import { fetchMovieVideos } from '../../services/tmdb';
 import { trackMovieStream } from '../../services/analyticsTracker';
 import { isVipActive, subscribeToVip } from '../../services/vipService';
+import { 
+  getCustomServersForMovie, 
+  fetchCustomMovies, 
+  subscribeToCustomMovies, 
+  isDirectVideoUrl 
+} from '../../services/customMoviesService';
 import AdBannerSlot from './AdBannerSlot';
 import '../../styles/VideoModal.css';
 
 export default function VideoModal({ movie, initialServer = 'multiembed', onClose }) {
-  const [activeServer, setActiveServer] = useState(initialServer); // 'multiembed' | 'primary' | 'autoembed' | 'backup' | 'embed2' | 'trailer'
+  const [customServers, setCustomServers] = useState(() => getCustomServersForMovie(movie?.id));
+  const [activeServer, setActiveServer] = useState(() => {
+    const initialCustom = getCustomServersForMovie(movie?.id);
+    if (initialServer !== 'trailer' && initialCustom.length > 0) {
+      return initialCustom[0].id;
+    }
+    return initialServer;
+  });
+  const hasManualSwitchRef = React.useRef(false);
   const [trailerKey, setTrailerKey] = useState(null);
   const [loadingTrailer, setLoadingTrailer] = useState(true);
   const [isVip, setIsVip] = useState(() => isVipActive());
+
+  useEffect(() => {
+    if (!movie?.id) return;
+    const syncServers = (list) => {
+      const next = getCustomServersForMovie(movie.id, list);
+      setCustomServers(next);
+      if (!hasManualSwitchRef.current && initialServer !== 'trailer' && next.length > 0) {
+        setActiveServer(next[0].id);
+      }
+    };
+    syncServers();
+    fetchCustomMovies().then(syncServers);
+    return subscribeToCustomMovies(syncServers);
+  }, [movie?.id, initialServer]);
 
   useEffect(() => {
     return subscribeToVip((status) => {
@@ -90,8 +118,9 @@ export default function VideoModal({ movie, initialServer = 'multiembed', onClos
   const releaseYear = movie.release_date ? movie.release_date.split('-')[0] : (movie.year || '');
   const rating = movie.vote_average ? movie.vote_average.toFixed(1) : (movie.rating || null);
 
-  // Streaming sources with Arabic subtitles as primary default & fallback servers
+  // Streaming sources: custom exclusive servers first, then automatic embeds
   const MODAL_SERVERS = [
+    ...customServers,
     {
       id: 'multiembed',
       name: 'سيرفر 1 (ترجمة عربي تلقائية) 🇪🇬',
@@ -136,7 +165,13 @@ export default function VideoModal({ movie, initialServer = 'multiembed', onClos
   const iframeSrc = currentServerObj.url;
 
   // Quick switch to next server if current provider shows "We couldn't find this content" or fails
+  const handleSelectServer = (srvId) => {
+    hasManualSwitchRef.current = true;
+    setActiveServer(srvId);
+  };
+
   const handleNextServer = () => {
+    hasManualSwitchRef.current = true;
     const streamServers = MODAL_SERVERS.filter(s => s.id !== 'trailer');
     const currentIndex = streamServers.findIndex(s => s.id === activeServer);
     const nextIndex = (currentIndex + 1) % streamServers.length;
@@ -215,8 +250,9 @@ export default function VideoModal({ movie, initialServer = 'multiembed', onClos
               <button
                 key={srv.id}
                 className={`server-btn ${activeServer === srv.id ? 'active' : ''}`}
-                onClick={() => setActiveServer(srv.id)}
+                onClick={() => handleSelectServer(srv.id)}
                 title={srv.title}
+                style={srv.isExclusive && activeServer !== srv.id ? { borderColor: 'rgba(250, 204, 21, 0.45)', color: '#facc15' } : undefined}
               >
                 {srv.id === 'trailer' ? <Film size={14} /> : <Server size={14} />}
                 {srv.name}
@@ -225,16 +261,28 @@ export default function VideoModal({ movie, initialServer = 'multiembed', onClos
           </div>
         </div>
 
-        {/* Video Player Iframe Container (Responsive aspect-video) */}
+        {/* Video Player Container (Responsive aspect-video) */}
         <div className="video-player-frame-wrapper">
-          <iframe
-            key={`${activeServer}-${movie.id}`}
-            src={iframeSrc}
-            title={title}
-            className="video-player-iframe"
-            allowFullScreen
-            allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
-          />
+          {isDirectVideoUrl(iframeSrc) ? (
+            <video
+              key={`${activeServer}-${movie.id}`}
+              src={iframeSrc}
+              controls
+              autoPlay
+              playsInline
+              className="video-player-iframe"
+              style={{ background: '#000' }}
+            />
+          ) : (
+            <iframe
+              key={`${activeServer}-${movie.id}`}
+              src={iframeSrc}
+              title={title}
+              className="video-player-iframe"
+              allowFullScreen
+              allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
+            />
+          )}
         </div>
 
         {/* Smart Server Switcher & Arabic Subtitles Guidance Banner */}
