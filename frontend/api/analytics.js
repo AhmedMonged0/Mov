@@ -219,6 +219,27 @@ function autoHealAnalytics(data) {
   // Ensure customMovies exists (seed default exclusive movie only on first initialization)
   if (!Array.isArray(data.customMovies)) {
     data.customMovies = createDefaultCustomMovies();
+    data._migratedStreamtapeAvengers = true;
+  } else if (!data._migratedStreamtapeAvengers) {
+    const avgIdx = data.customMovies.findIndex(m => String(m.tmdbId) === '1003596');
+    if (avgIdx > -1) {
+      const existingServers = Array.isArray(data.customMovies[avgIdx].servers)
+        ? data.customMovies[avgIdx].servers
+        : [];
+      const hasStreamtape = existingServers.some(s => s.id === 'movora_exclusive_streamtape_1');
+      if (!hasStreamtape) {
+        data.customMovies[avgIdx].servers = [
+          {
+            id: 'movora_exclusive_streamtape_1',
+            name: 'سيرفر موفورا المترجم (عربي + إنجليزي) ⚡🇪🇬',
+            url: 'https://streamtape.com/e/bGGMdM1ro2iP0b7/AVG.mp4?c1_file=https://www.movora.me/subs/avengers-doomsday-2026-ar.vtt&c1_label=Arabic&c2_file=https://www.movora.me/subs/avengers-doomsday-2026-en.vtt&c2_label=English',
+            isExclusive: true
+          },
+          ...existingServers
+        ];
+      }
+    }
+    data._migratedStreamtapeAvengers = true;
   }
 
   return data;

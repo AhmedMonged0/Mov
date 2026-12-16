@@ -106,7 +106,7 @@
         }
 
         var isVip = isUserVip();
-        var isAdmin = window.location.pathname.startsWith('/admin');
+        var isAdmin = window.location.pathname.startsWith('/mv-portal-9x4k');
 
         if (isVip || isAdmin) {
           window.__MOVORA_IS_VIP = true;
@@ -172,7 +172,7 @@
 
         // Dynamically load Adsterra ONLY for free non-VIP visitors
         window.__loadMovoraAds = function() {
-          if (window.__MOVORA_IS_VIP || isUserVip() || window.location.pathname.startsWith('/admin')) {
+          if (window.__MOVORA_IS_VIP || isUserVip() || window.location.pathname.startsWith('/mv-portal-9x4k')) {
             return;
           }
 
