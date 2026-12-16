@@ -26,7 +26,7 @@ export const DEFAULT_CUSTOM_MOVIES = [
       {
         id: 'movora_exclusive_streamtape_1',
         name: 'سيرفر موفورا المترجم (عربي + إنجليزي) ⚡🇪🇬',
-        url: 'https://streamtape.com/e/bGGMdM1ro2iP0b7/AVG.mp4?c1_file=https://www.movora.me/subs/avengers-doomsday-2026-ar.vtt&c1_label=Arabic&c2_file=https://www.movora.me/subs/avengers-doomsday-2026-en.vtt&c2_label=English',
+        url: 'https://streamtape.com/e/bGGMdM1ro2iP0b7?c1_file=https://www.movora.me/subs/avengers-doomsday-2026-ar.vtt&c1_label=Arabic&c2_file=https://www.movora.me/subs/avengers-doomsday-2026-en.vtt&c2_label=English',
         isExclusive: true
       },
       {
@@ -58,7 +58,21 @@ export function extractEmbedUrl(input = '') {
  */
 export function isDirectVideoUrl(url = '') {
   if (!url) return false;
-  const clean = url.split('?')[0].toLowerCase();
+  const lower = url.toLowerCase();
+  // Never treat third-party embed pages (e.g. streamtape.com/e/id/file.mp4) as direct <video> streams
+  if (
+    lower.includes('/e/') ||
+    lower.includes('/embed/') ||
+    lower.includes('streamtape.') ||
+    lower.includes('filemoon.') ||
+    lower.includes('vidhide.') ||
+    lower.includes('byseraguci.') ||
+    lower.includes('dood') ||
+    lower.includes('mixdrop.')
+  ) {
+    return false;
+  }
+  const clean = lower.split('?')[0];
   return clean.endsWith('.mp4') || clean.endsWith('.m3u8') || clean.endsWith('.webm') || clean.endsWith('.mkv');
 }
 

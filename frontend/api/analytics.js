@@ -87,7 +87,7 @@ function createDefaultCustomMovies() {
         {
           id: 'movora_exclusive_streamtape_1',
           name: 'سيرفر موفورا المترجم (عربي + إنجليزي) ⚡🇪🇬',
-          url: 'https://streamtape.com/e/bGGMdM1ro2iP0b7/AVG.mp4?c1_file=https://www.movora.me/subs/avengers-doomsday-2026-ar.vtt&c1_label=Arabic&c2_file=https://www.movora.me/subs/avengers-doomsday-2026-en.vtt&c2_label=English',
+          url: 'https://streamtape.com/e/bGGMdM1ro2iP0b7?c1_file=https://www.movora.me/subs/avengers-doomsday-2026-ar.vtt&c1_label=Arabic&c2_file=https://www.movora.me/subs/avengers-doomsday-2026-en.vtt&c2_label=English',
           isExclusive: true
         },
         {
@@ -220,26 +220,35 @@ function autoHealAnalytics(data) {
   if (!Array.isArray(data.customMovies)) {
     data.customMovies = createDefaultCustomMovies();
     data._migratedStreamtapeAvengers = true;
-  } else if (!data._migratedStreamtapeAvengers) {
+  } else {
     const avgIdx = data.customMovies.findIndex(m => String(m.tmdbId) === '1003596');
     if (avgIdx > -1) {
       const existingServers = Array.isArray(data.customMovies[avgIdx].servers)
         ? data.customMovies[avgIdx].servers
         : [];
-      const hasStreamtape = existingServers.some(s => s.id === 'movora_exclusive_streamtape_1');
-      if (!hasStreamtape) {
-        data.customMovies[avgIdx].servers = [
-          {
-            id: 'movora_exclusive_streamtape_1',
-            name: 'سيرفر موفورا المترجم (عربي + إنجليزي) ⚡🇪🇬',
-            url: 'https://streamtape.com/e/bGGMdM1ro2iP0b7/AVG.mp4?c1_file=https://www.movora.me/subs/avengers-doomsday-2026-ar.vtt&c1_label=Arabic&c2_file=https://www.movora.me/subs/avengers-doomsday-2026-en.vtt&c2_label=English',
-            isExclusive: true
-          },
-          ...existingServers
-        ];
+      const streamtapeUrl = 'https://streamtape.com/e/bGGMdM1ro2iP0b7?c1_file=https://www.movora.me/subs/avengers-doomsday-2026-ar.vtt&c1_label=Arabic&c2_file=https://www.movora.me/subs/avengers-doomsday-2026-en.vtt&c2_label=English';
+      if (!data._migratedStreamtapeAvengers) {
+        const hasStreamtape = existingServers.some(s => s.id === 'movora_exclusive_streamtape_1');
+        if (!hasStreamtape) {
+          data.customMovies[avgIdx].servers = [
+            {
+              id: 'movora_exclusive_streamtape_1',
+              name: 'سيرفر موفورا المترجم (عربي + إنجليزي) ⚡🇪🇬',
+              url: streamtapeUrl,
+              isExclusive: true
+            },
+            ...existingServers
+          ];
+        }
+        data._migratedStreamtapeAvengers = true;
+      } else {
+        data.customMovies[avgIdx].servers = existingServers.map(s =>
+          s.id === 'movora_exclusive_streamtape_1' && typeof s.url === 'string' && s.url.includes('/AVG.mp4?')
+            ? { ...s, url: s.url.replace('/AVG.mp4?', '?') }
+            : s
+        );
       }
     }
-    data._migratedStreamtapeAvengers = true;
   }
 
   return data;
