@@ -42,8 +42,14 @@ function createDefaultCustomMovies() {
       pinToHome: true,
       servers: [
         {
+          id: 'movora_exclusive_streamtape_1',
+          name: 'سيرفر موفورا المترجم (عربي + إنجليزي) ⚡🇪🇬',
+          url: 'https://streamtape.com/e/bGGMdM1ro2iP0b7/AVG.mp4?c1_file=https://www.movora.me/subs/avengers-doomsday-2026-ar.vtt&c1_label=Arabic&c2_file=https://www.movora.me/subs/avengers-doomsday-2026-en.vtt&c2_label=English',
+          isExclusive: true
+        },
+        {
           id: 'movora_exclusive_1',
-          name: 'سيرفر موفورا الحصري ⚡',
+          name: 'سيرفر موفورا الاحتياطي (Byse HD) 🚀',
           url: 'https://byseraguci.com/e/5iei6c54fc4n',
           isExclusive: true
         }
